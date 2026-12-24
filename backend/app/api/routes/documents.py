@@ -48,7 +48,7 @@ def upload_document(file:UploadFile)->DocumentResponse:
         pages=extract_pages_from_bytes(data)
 
     except InvalidPdfError as error:
-         raise to_http_error(UploadValidationError("invalid_pdf", str(error))) from error
+        raise to_http_error(UploadValidationError("invalid_pdf", str(error))) from error
 
         # 3. Only now is the file saved
     stored=save_pdf(data,settings.uploads_dir)
@@ -63,3 +63,4 @@ def upload_document(file:UploadFile)->DocumentResponse:
         pages_without_text=[p.page_number for p in pages if not p.has_text],
         created_at=datetime.now(timezone.utc),
     )
+

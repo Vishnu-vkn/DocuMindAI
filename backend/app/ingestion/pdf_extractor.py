@@ -31,6 +31,6 @@ def extract_pages_from_bytes(data:bytes)->list[PageText]:
     return pages
 
 def extract_pages(pdf_path:Path)->list[PageText]:
-    return extract_pages_from_bytes(pdf_path.read_bytes)
+    return extract_pages_from_bytes(pdf_path.read_bytes())
 
 

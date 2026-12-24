@@ -8,8 +8,10 @@ class Settings(BaseSettings):
     allowed_origins:list[str]=["http://localhost:5173"]
     storage_dir:Path=PROJECT_ROOT/"storage"
     max_upload_mb:int=20
+    database_url:str
 
     model_config=SettingsConfigDict(env_file=".env")
+  
 
     @property
     def max_upload_bytes(self)->int:
@@ -18,6 +20,7 @@ class Settings(BaseSettings):
     @property
     def uploads_dir(self) -> Path:
         return self.storage_dir / "uploads"
+    
 settings=Settings()
 
 
