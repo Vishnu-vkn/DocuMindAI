@@ -1,5 +1,5 @@
 from datetime import datetime,timezone
-from fastapi import APIRouter,HTTPException,UploadFile
+from fastapi import APIRouter,HTTPException,UploadFile,Depends
 
 from app.api.schemas import DocumentResponse
 from app.config import settings
@@ -13,9 +13,21 @@ from app.ingestion.validation import(
 
 from app.services.file_storage import delete_file,save_pdf
 
+from typing import Annotated
+from uuid import UUID
+from sqlalchemy import select
+from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.orm import Session
+from app.database.models import Document
+from app.database.session import get_db
+
+
 router=APIRouter(
     prefix="/api/documents",tags=["documents"]
 )
+
+DbSession = Annotated[Session, Depends(get_db)]
+
 
 ERROR_STATUS_CODES={
     "unsupported_file_type":415,
@@ -30,7 +42,7 @@ def to_http_error(error:UploadValidationError)->HTTPException:
     )
 
 @router.post("",response_model=DocumentResponse,status_code=201)
-def upload_document(file:UploadFile)->DocumentResponse:
+def upload_document(file:UploadFile,db:DbSession)->DocumentResponse:
         # 1. Cheap checks first
     try:
         validate_file_type(file.filename,file.content_type)
@@ -54,7 +66,7 @@ def upload_document(file:UploadFile)->DocumentResponse:
     stored=save_pdf(data,settings.uploads_dir)
 
         # 4. Build the response
-    return DocumentResponse(
+    document=Document(
         id=stored.document_id,
         original_filename=file.filename,
         size_bytes=len(data),
@@ -64,3 +76,31 @@ def upload_document(file:UploadFile)->DocumentResponse:
         created_at=datetime.now(timezone.utc),
     )
 
+    try:
+        db.add(document)
+        db.commit()
+    except SQLAlchemyError:
+        db.rollback()
+        delete_file(stored.path)  # don't leave a file without a record
+        raise
+
+    db.refresh(document)
+    return DocumentResponse.model_validate(document)
+
+@router.get("",response_model=list[DocumentResponse])
+def list_documents(db:DbSession) -> list[DocumentResponse]:
+    documents=db.scalars(
+        select(Document).order_by(Document.created_at.desc())
+    ).all()
+    return [DocumentResponse.model_validate(document) for document in documents]
+
+@router.get("/{document_id}",response_model=DocumentResponse)
+def get_document(document_id:UUID,db:DbSession)->DocumentResponse:
+    document = db.get(Document, document_id)
+    if document is None:
+        raise HTTPException(
+            status_code=404,
+            detail={"code":"document_not_found" , "message":"Document not found"},
+        )
+
+    return DocumentResponse.model_validate(document)
